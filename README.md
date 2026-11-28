@@ -7,33 +7,133 @@ A macOS menu bar app that watches the webcam for your face and locks the Mac whe
 
 Everything runs on the Mac. Camera pictures are never saved or sent anywhere. Only face samples are stored: 512 numbers per sample, plus a small 112×112 picture of the lined-up face.
 
-## Download
+## Install
 
-1. Download `Behind-the-Wheel.zip` from the [latest release](https://github.com/MrMohebi/behind-the-wheel/releases/latest), unzip it, and move **Behind the Wheel** to Applications.
-2. The app isn't signed with an Apple Developer ID, so the first time you open it macOS will block it. Go to **System Settings → Privacy & Security** and click **Open Anyway**. Or, in Terminal:
+Needs macOS 15 (Sequoia) or later on a Mac with Apple silicon (M1 or newer) and a camera.
+
+1. Download **[Behind-the-Wheel.dmg](https://github.com/MrMohebi/behind-the-wheel/releases/latest/download/Behind-the-Wheel.dmg)** from the [latest release](https://github.com/MrMohebi/behind-the-wheel/releases/latest).
+2. Open the DMG and drag **Behind the Wheel** onto **Applications**.
+3. Open **Behind the Wheel** from Applications. The first time, macOS blocks it, because the app isn't signed with an Apple Developer ID:
+   - Click **Done** in the dialog that appears.
+   - Go to **System Settings → Privacy & Security**, scroll down to the message about **Behind the Wheel**, and click **Open Anyway**.
+
+   Or remove the download flag in Terminal, then open the app normally:
    ```sh
    xattr -dr com.apple.quarantine "/Applications/Behind the Wheel.app"
    ```
-3. Open it, allow camera access, and follow the steps under [First use](#first-use).
+4. When macOS asks to let the app use the camera, click **Allow**.
 
-## Build from source
+The app lives in the menu bar (top right). It has no Dock icon.
 
-Needs macOS 15 or later and the Xcode Command Line Tools (`xcode-select --install`). Full Xcode is not needed.
+A plain zip of the app is also on the release page. `SHA256SUMS.txt` there lists the checksums of both files.
+
+### Build from source instead
+
+Needs the Xcode Command Line Tools (`xcode-select --install`). Full Xcode isn't needed.
 
 ```sh
+git clone https://github.com/MrMohebi/behind-the-wheel.git
+cd behind-the-wheel
 ./scripts/install.sh
 ```
 
-This downloads the face model (about 124 MB, checked with SHA-256), runs the logic checks, builds `build/Behind the Wheel.app`, copies it to `~/Applications` and starts it. Allow camera access when macOS asks.
+This downloads the face model (about 124 MB, checked with SHA-256), runs the logic checks, builds the app, copies it to `~/Applications` and opens it.
 
-To build without installing: `./scripts/build-app.sh`.
+- `./scripts/build-app.sh` only builds `build/Behind the Wheel.app`.
+- `./scripts/make-dmg.sh` then makes `build/Behind-the-Wheel-<version>.dmg`.
 
-## First use
+### Uninstall
 
-1. In the **Faces** window, select **Me** and press **Start guided capture**. It takes samples without and with glasses, looking straight, left, right, up and down, and in a second light.
-2. Optional: add up to 5 other people. Use the guided capture, **Add one sample now**, or **Add from photo…**. Switch off **Keeps the Mac unlocked when seen** for anyone who should be recognised but should not keep the Mac unlocked.
-3. Open the **Lab** from the menu bar icon and check that the box around your face is green.
-4. In **Settings…**, switch on **Start at login**.
+1. In **Settings…**, switch off **Start at login**. Then choose **Quit Behind the Wheel** from the menu bar icon.
+2. Delete **Behind the Wheel** from Applications.
+3. To also delete your saved faces, settings and log, run:
+   ```sh
+   rm -rf ~/Library/Application\ Support/BehindTheWheel ~/Library/Logs/BehindTheWheel.log
+   defaults delete io.github.mrmohebi.behindthewheel
+   tccutil reset Camera io.github.mrmohebi.behindthewheel
+   ```
+
+## Use
+
+### 1. Save your face
+
+On the first launch the **Faces** window opens. Until a face is saved, the app watches nothing and never locks.
+
+1. Select **Me** (you can rename it) and press **Start guided capture**.
+2. Follow the instructions on the right. Each step saves a few samples by itself as soon as the picture is good enough. If it isn't, the app tells you why, for example "Move a little closer" or "Too dark".
+   - Without glasses: look straight, turn left, turn right, look up, look down.
+   - With glasses: the same five steps. Clear **Include glasses steps** before starting if you don't wear glasses.
+   - In a different light: dim the room, turn on a lamp, or sit somewhere else.
+3. Use **Skip this step** or **Back** as needed. **Finish now** keeps what's already saved.
+
+You can come back any time to add more samples: **Add one sample now** takes one, and **Add from photo…** uses photo files. Each person can have up to 80 samples. To delete a sample, hover over it and click the ×.
+
+### 2. Add other people (optional)
+
+Press **Add person** (up to 5 people besides you) and capture their face the same way. **Add from photo…** works well here.
+
+- **Keeps the Mac unlocked when seen** is on by default, so the Mac stays unlocked while that person is at it.
+- Switch it off for someone who should be recognised but shouldn't keep your Mac unlocked.
+
+The app refuses a sample that looks like a different saved person, so faces don't get mixed up.
+
+### 3. Check it in the Lab
+
+Open the menu bar icon → **Open Lab…**. You should see a **green** box with your name and a score above the threshold (0.40 by default).
+
+| Box colour | Meaning |
+|---|---|
+| Green | Recognised, and this person keeps the Mac unlocked |
+| Yellow | Recognised, but this person doesn't keep the Mac unlocked |
+| Red | A face, but not recognised |
+| Grey | A face that couldn't be read |
+
+If you aren't recognised in some situation (new glasses, a hat, a window behind you), press **That was me — save this face**.
+
+To watch the lock happen without being locked out, keep **Dry run** on, switch on **Short timer**, and step out of view. See [The Lab](#the-lab) for everything else in this window.
+
+### 4. Let it run
+
+In **Settings…**, switch on **Start at login**. From then on:
+
+- While you're at the Mac, nothing happens.
+- When you've been out of view for the timeout, the Mac locks. The default is 2 minutes.
+- 15 seconds before that, a warning appears at the top of the screen. Look at the camera or click **I'm here** to stay unlocked, or click **Lock now**.
+- After you unlock, the timer starts fresh.
+
+The menu bar icon shows the state:
+
+| Icon | State |
+|---|---|
+| eye | Watching, and you're here |
+| eye with a slash | Nobody trusted in view; the timer is running |
+| warning triangle | Warning showing; the Mac is about to lock |
+| lock | Locked |
+| pause circle | Paused: turned off, no face saved yet, screen locked, asleep, or no camera |
+
+The menu also has **Watching** (turn it off to pause, which also switches the camera off), **Lock Now**, **Faces…** and **Settings…**.
+
+### Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| Lock after nobody is seen for | 2 minutes | 30 seconds to 10 minutes |
+| Warn before locking | 15 seconds | How long the warning shows before the lock |
+| Play a sound with the warning | On | |
+| Match threshold | 0.40 | Higher is stricter. **Use** applies the value suggested from your samples. |
+| Any face keeps the Mac unlocked | Off | Skips recognition: any face counts |
+| Check the camera every | 1 second | Longer uses a little less power |
+| Camera | Built-in | Pick another camera, such as an external one |
+| Start at login | Off | |
+
+### Troubleshooting
+
+- **It doesn't recognise me.** Open the Lab and look at the score next to your name. Add samples in that situation, or press **That was me**. Then check the **Sample check** in the Faces window and its suggested threshold.
+- **It locks while I'm at the Mac.** Make sure your face is in view of the camera, not just your shoulder. A longer **Lock after** time also helps.
+- **The menu shows "Add your face first".** No face is saved yet; see [step 1](#1-save-your-face).
+- **The menu shows "No camera permission".** Go to **System Settings → Privacy & Security → Camera** and switch on **Behind the Wheel**.
+- **The menu shows "Camera unavailable".** Another app may have the camera, or the lid is closed with an external display. The timer pauses rather than locking, and resumes when frames come back.
+- **What happened and when?** **Settings… → Show log file** opens `~/Library/Logs/BehindTheWheel.log`.
 
 ## How it works
 
