@@ -1,0 +1,45 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the face model
+        uses: actions/cache@v4
+        with:
+          path: Models/FaceEmbedding.mlmodel
+          key: auraface-v1-9cb10bef2141a366
+
+      - name: Build the app (runs the logic checks first)
+        run: ./scripts/build-app.sh
+
+      - name: Zip the app
+        run: |
+          cd build
+          ditto -c -k --keepParent "Behind the Wheel.app" "Behind-the-Wheel.zip"
+          shasum -a 256 "Behind-the-Wheel.zip" | tee "Behind-the-Wheel.zip.sha256"
+
+      - name: Keep the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Behind-the-Wheel
+          path: build/Behind-the-Wheel.zip
+
+      - name: Publish a release for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/Behind-the-Wheel.zip build/Behind-the-Wheel.zip.sha256 \
+            --title "Behind the Wheel $GITHUB_REF_NAME" --generate-notes
